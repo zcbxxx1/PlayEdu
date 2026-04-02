@@ -108,7 +108,7 @@ const ResourceVideosPage = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [category_ids, setCategoryIds] = useState<number[]>([]);
-  const [selectedRowKeys, setSelectedRowKeys] = useState<any>([]);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [selLabel, setLabel] = useState<string>(
     result.get("label") ? String(result.get("label")) : "全部视频"
   );
@@ -125,6 +125,7 @@ const ResourceVideosPage = () => {
   const [subtitlePreviewLoading, setSubtitlePreviewLoading] = useState(false);
   const [subtitleTaskVisible, setSubtitleTaskVisible] = useState(false);
   const [subtitleTaskLoading, setSubtitleTaskLoading] = useState(false);
+  const [subtitleBatchSubmitting, setSubtitleBatchSubmitting] = useState(false);
   const [subtitleTaskPage, setSubtitleTaskPage] = useState(1);
   const [subtitleTaskSize, setSubtitleTaskSize] = useState(10);
   const [subtitleTaskTotal, setSubtitleTaskTotal] = useState(0);
@@ -171,6 +172,10 @@ const ResourceVideosPage = () => {
     SUCCESS: "success",
     FAILED: "error",
     CANCELED: "default",
+  };
+
+  const clearSelection = () => {
+    setSelectedRowKeys([]);
   };
 
   useEffect(() => {
@@ -393,6 +398,7 @@ const ResourceVideosPage = () => {
     if (selectedRowKeys.length === 0) {
       return;
     }
+    const selectedIds = selectedRowKeys.map((id) => Number(id));
     confirm({
       title: "操作确认",
       icon: <ExclamationCircleFilled />,
@@ -401,7 +407,7 @@ const ResourceVideosPage = () => {
       okText: "确认",
       cancelText: "取消",
       onOk() {
-        resource.destroyResourceMulti(selectedRowKeys).then(() => {
+        resource.destroyResourceMulti(selectedIds).then(() => {
           message.success("删除成功");
           resetVideoList();
         });
@@ -432,11 +438,13 @@ const ResourceVideosPage = () => {
       message.warning("请选择需要生成字幕的视频");
       return;
     }
-    resource.generateSubtitleMulti(selectedRowKeys).then((res: any) => {
+    const selectedIds = selectedRowKeys.map((id) => Number(id));
+    setSubtitleBatchSubmitting(true);
+    resource.generateSubtitleMulti(selectedIds).then((res: any) => {
       message.success(res.msg || "批量字幕生成任务已提交");
       setVideoExtra((prev) => {
         const next = { ...prev };
-        selectedRowKeys.forEach((id: number) => {
+        selectedIds.forEach((id: number) => {
           next[id] = {
             ...(next[id] || { duration: 0, poster: "", rid: id }),
             subtitle_error: "",
@@ -445,10 +453,17 @@ const ResourceVideosPage = () => {
         });
         return next;
       });
-      selectedRowKeys.forEach((id: number) => pollSubtitleStatus(Number(id)));
+      clearSelection();
+      selectedIds.forEach((id: number) => pollSubtitleStatus(id));
       setSubtitleTaskPage(1);
       setSubtitleTaskVisible(true);
-    });
+    })
+      .catch(() => {
+        message.error("批量字幕生成任务提交失败");
+      })
+      .finally(() => {
+        setSubtitleBatchSubmitting(false);
+      });
   };
 
   const getSubtitleDetail = (record: DataType) => {
@@ -854,7 +869,7 @@ const ResourceVideosPage = () => {
     setPage(1);
     setSize(10);
     setVideoList([]);
-    setSelectedRowKeys([]);
+    clearSelection();
     setTitle("");
     setRefresh(!refresh);
   };
@@ -874,12 +889,15 @@ const ResourceVideosPage = () => {
   };
 
   const handlePageChange = (page: number, pageSize: number) => {
+    clearSelection();
     setPage(page);
     setSize(pageSize);
   };
 
   const rowSelection = {
-    onChange: (selectedRowKeys: React.Key[], selectedRows: DataType[]) => {
+    selectedRowKeys,
+    preserveSelectedRowKeys: false,
+    onChange: (selectedRowKeys: React.Key[]) => {
       setSelectedRowKeys(selectedRowKeys);
     },
   };
@@ -893,6 +911,7 @@ const ResourceVideosPage = () => {
             type="no-cate"
             text={"视频"}
             onUpdate={(keys: any, title: any) => {
+              clearSelection();
               setPage(1);
               setCategoryIds(keys);
               if (typeof title === "string") {
@@ -919,7 +938,7 @@ const ResourceVideosPage = () => {
                 type="default"
                 className="ml-16"
                 onClick={() => {
-                  setSelectedRowKeys([]);
+                  clearSelection();
                   setMultiConfig(!multiConfig);
                 }}
               >
@@ -936,7 +955,11 @@ const ResourceVideosPage = () => {
                   setSubtitleTaskPage(1);
                   setSubtitleTaskVisible(true);
                 }}
-                disabled={multiConfig && selectedRowKeys.length === 0}
+                disabled={
+                  subtitleBatchSubmitting ||
+                  (multiConfig && selectedRowKeys.length === 0)
+                }
+                loading={multiConfig && subtitleBatchSubmitting}
               >
                 {multiConfig ? "批量生成字幕" : "字幕任务"}
               </Button>
@@ -969,6 +992,7 @@ const ResourceVideosPage = () => {
                 <Button
                   type="primary"
                   onClick={() => {
+                    clearSelection();
                     setPage(1);
                     setRefresh(!refresh);
                   }}
@@ -979,27 +1003,21 @@ const ResourceVideosPage = () => {
             </div>
           </div>
           <div className="float-left">
-            {multiConfig ? (
-              <Table
-                rowSelection={{
-                  type: "checkbox",
-                  ...rowSelection,
-                }}
-                columns={columns}
-                dataSource={videoList}
-                loading={loading}
-                pagination={paginationProps}
-                rowKey={(record) => record.id}
-              />
-            ) : (
-              <Table
-                columns={columns}
-                dataSource={videoList}
-                loading={loading}
-                pagination={paginationProps}
-                rowKey={(record) => record.id}
-              />
-            )}
+            <Table
+              rowSelection={
+                multiConfig
+                  ? {
+                      type: "checkbox",
+                      ...rowSelection,
+                    }
+                  : undefined
+              }
+              columns={columns}
+              dataSource={videoList}
+              loading={loading}
+              pagination={paginationProps}
+              rowKey={(record) => record.id}
+            />
           </div>
         </div>
         <VideoPlayDialog
