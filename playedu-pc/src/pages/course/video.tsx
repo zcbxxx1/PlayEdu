@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import styles from "./video.module.scss";
 import { useParams, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -328,6 +329,7 @@ const CoursePalyPage = () => {
   const subtitleStyleRef = useRef<SubtitleStyleModel>(loadSubtitleStyle());
   const subtitlePanelRef = useRef<HTMLDivElement | null>(null);
   const subtitleButtonRef = useRef<HTMLElement | null>(null);
+  const playerContainerRef = useRef<HTMLDivElement | null>(null);
   const subtitleTrackBindingRef = useRef<NativeSubtitleBinding | null>(null);
   const subtitleButtonCleanupRef = useRef<(() => void) | null>(null);
   const [checkPlayerStatus, setCheckPlayerStatus] = useState(false);
@@ -655,6 +657,68 @@ const CoursePalyPage = () => {
     setSubtitleStyle((prev) => normalizeSubtitleStyle({ ...prev, ...patch }));
   };
 
+  const subtitlePanelNode =
+    subtitleUrl &&
+    subtitlePanelVisible &&
+    playerContainerRef.current &&
+    createPortal(
+      <div className={styles["subtitle-panel"]} ref={subtitlePanelRef}>
+        <div className={styles["subtitle-row-head"]}>
+          <span>字幕</span>
+          <button
+            className={`${styles["subtitle-switch"]} ${
+              subtitleStyle.enabled ? styles["subtitle-switch-active"] : ""
+            }`}
+            onClick={() => updateSubtitleStyle({ enabled: !subtitleStyle.enabled })}
+          >
+            {subtitleStyle.enabled ? "开" : "关"}
+          </button>
+        </div>
+        <div className={styles["subtitle-row"]}>
+          <div className={styles["subtitle-row-head"]}>
+            <span>字号</span>
+            <span>{subtitleStyle.fontSize}px</span>
+          </div>
+          <input
+            className={styles["subtitle-range"]}
+            type="range"
+            min={subtitleFontSizeRange.min}
+            max={subtitleFontSizeRange.max}
+            step={1}
+            value={subtitleStyle.fontSize}
+            onChange={(event) =>
+              updateSubtitleStyle({
+                fontSize: Number(event.target.value),
+              })
+            }
+          />
+        </div>
+        <div className={styles["subtitle-row"]}>
+          <div className={styles["subtitle-row-head"]}>
+            <span>位置</span>
+            <span>{subtitleStyle.bottomPercent}%</span>
+          </div>
+          <input
+            className={styles["subtitle-range"]}
+            type="range"
+            min={subtitleBottomRange.min}
+            max={subtitleBottomRange.max}
+            step={1}
+            value={subtitleStyle.bottomPercent}
+            onChange={(event) =>
+              updateSubtitleStyle({
+                bottomPercent: Number(event.target.value),
+              })
+            }
+          />
+        </div>
+        <div className={styles["subtitle-row"]}>
+          <span>当前为原生字幕模式</span>
+        </div>
+      </div>,
+      playerContainerRef.current
+    );
+
   return (
     <div className={styles["video-mask"]}>
       <div className={styles["top-cont"]}>
@@ -675,67 +739,11 @@ const CoursePalyPage = () => {
       <div className={styles["video-body"]}>
         <div className={styles["video-title"]}>{hour?.title}</div>
         <div className={styles["video-box"]}>
-          {subtitleUrl && subtitlePanelVisible && (
-            <div className={styles["subtitle-panel"]} ref={subtitlePanelRef}>
-              <div className={styles["subtitle-row-head"]}>
-                <span>字幕</span>
-                <button
-                  className={`${styles["subtitle-switch"]} ${
-                    subtitleStyle.enabled ? styles["subtitle-switch-active"] : ""
-                  }`}
-                  onClick={() =>
-                    updateSubtitleStyle({ enabled: !subtitleStyle.enabled })
-                  }
-                >
-                  {subtitleStyle.enabled ? "开" : "关"}
-                </button>
-              </div>
-              <div className={styles["subtitle-row"]}>
-                <div className={styles["subtitle-row-head"]}>
-                  <span>字号</span>
-                  <span>{subtitleStyle.fontSize}px</span>
-                </div>
-                <input
-                  className={styles["subtitle-range"]}
-                  type="range"
-                  min={subtitleFontSizeRange.min}
-                  max={subtitleFontSizeRange.max}
-                  step={1}
-                  value={subtitleStyle.fontSize}
-                  onChange={(event) =>
-                    updateSubtitleStyle({
-                      fontSize: Number(event.target.value),
-                    })
-                  }
-                />
-              </div>
-              <div className={styles["subtitle-row"]}>
-                <div className={styles["subtitle-row-head"]}>
-                  <span>位置</span>
-                  <span>{subtitleStyle.bottomPercent}%</span>
-                </div>
-                <input
-                  className={styles["subtitle-range"]}
-                  type="range"
-                  min={subtitleBottomRange.min}
-                  max={subtitleBottomRange.max}
-                  step={1}
-                  value={subtitleStyle.bottomPercent}
-                  onChange={(event) =>
-                    updateSubtitleStyle({
-                      bottomPercent: Number(event.target.value),
-                    })
-                  }
-                />
-              </div>
-              <div className={styles["subtitle-row"]}>
-                <span>当前为原生字幕模式</span>
-              </div>
-            </div>
-          )}
+          {subtitlePanelNode}
           <div
             className="play-box"
             id="meedu-player-container"
+            ref={playerContainerRef}
             style={{ borderRadius: 8 }}
           ></div>
           {checkPlayerStatus && (
