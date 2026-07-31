@@ -53,35 +53,37 @@ import PrivateRoute from "../compenents/private-route";
 
 // const LoginPage = lazy(() => import("../pages/login"));
 
-let RootPage: any = null;
-if (getToken()) {
-  RootPage = lazy(async () => {
-    return new Promise<any>(async (resolve) => {
-      try {
-        let configRes: any = await system.getSystemConfig();
-        let userRes: any = await login.getUser();
+const BootstrapFailurePage = () => (
+  <main role="alert" style={{ padding: 24, textAlign: "center" }}>
+    <h1>服务暂时不可用</h1>
+    <p>系统正在恢复，请稍后重试。</p>
+    <button type="button" onClick={() => window.location.reload()}>
+      重试
+    </button>
+  </main>
+);
 
-        resolve({
-          default: (
-            <InitPage configData={configRes.data} loginData={userRes.data} />
-          ),
-        });
-      } catch (e) {
-        console.error("系统初始化失败", e);
-        resolve({
-          default: <ErrorPage />,
-        });
-      }
-    });
-  });
-} else {
-  RootPage = <InitPage />;
-}
+const RootPage = getToken()
+  ? lazy(async () => {
+    try {
+      const configRes: any = await system.getSystemConfig();
+      const userRes: any = await login.getUser();
+      return {
+        default: () => (
+          <InitPage configData={configRes.data} loginData={userRes.data} />
+        ),
+      };
+    } catch (e) {
+      console.error("系统初始化失败", e);
+      return { default: BootstrapFailurePage };
+    }
+  })
+  : () => <InitPage />;
 
 const routes: RouteObject[] = [
   {
     path: "/",
-    element: RootPage,
+    element: <RootPage />,
     children: [
       {
         path: "/",

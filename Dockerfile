@@ -25,7 +25,8 @@ RUN sed -i 's/\r$//' /app/mvnw && chmod +x /app/mvnw && /app/mvnw -s /root/.m2/s
 
 FROM registry.cn-hangzhou.aliyuncs.com/hzbs/eclipse-temurin:17 AS base
 
-RUN apt-get update && apt-get install -y ffmpeg && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg netcat-openbsd \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=java-builder /app/playedu-api/target/playedu-api.jar /app/api/app.jar
 
@@ -34,10 +35,14 @@ COPY --from=node-builder /app/pc/dist /app/pc
 COPY --from=node-builder /app/h5/dist /app/h5
 
 COPY docker/nginx/conf/nginx.conf /etc/nginx/sites-enabled/default
+COPY docker/entrypoint.sh /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh
 
 EXPOSE 9898
 EXPOSE 9800
 EXPOSE 9801
 EXPOSE 9900
 
-CMD nginx; echo "Waiting for MySQL to start..."; sleep 15; java -jar /app/api/app.jar --spring.profiles.active=prod --spring.datasource.url="jdbc:mysql://${DB_HOST}:${DB_PORT:-3306}/${DB_NAME}?useUnicode=true&characterEncoding=UTF-8&autoReconnect=true&useSSL=false&allowPublicKeyRetrieval=true" --spring.datasource.username=${DB_USER} --spring.datasource.password=${DB_PASS} --sa-token.is-concurrent=${SA_TOKEN_IS_CONCURRENT:-false} --sa-token.jwt-secret-key=${SA_TOKEN_JWT_SECRET_KEY}
+HEALTHCHECK --interval=15s --timeout=5s --start-period=90s --retries=6 CMD curl --fail --silent http://127.0.0.1:9898/api/v1/system/config > /dev/null || exit 1
+
+CMD ["/app/entrypoint.sh"]

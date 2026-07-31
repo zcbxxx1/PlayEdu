@@ -57,7 +57,7 @@ export class HttpClient {
       },
       // 当http的状态码非0
       (error) => {
-        let status = error.response.status;
+        const status = error.response?.status;
         if (status === 401) {
           message.error("请重新登录");
           GoLogin();
@@ -70,8 +70,10 @@ export class HttpClient {
         } else if (status === 500) {
           // 跳转到500异常页面
           GoError(500);
+        } else if ([502, 503, 504].includes(status)) {
+          message.error("服务暂时不可用，请稍后重试");
         }
-        return Promise.reject(error.response);
+        return Promise.reject(error.response || error);
       }
     );
   }

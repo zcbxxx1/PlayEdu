@@ -26,42 +26,37 @@ const CoursePlayPage = lazy(() => import("../pages/course/video"));
 
 import PrivateRoute from "../components/private-route";
 
-let RootPage: any = null;
-if (getToken()) {
-  RootPage = lazy(async () => {
-    return new Promise<any>(async (resolve) => {
-      try {
-        let configRes: any = await system.config();
-        let userRes: any = await user.detail();
-        resolve({
-          default: (
-            <InitPage configData={configRes.data} loginData={userRes.data} />
-          ),
-        });
-      } catch (e) {
-        console.error("系统初始化失败", e);
-      }
-    });
-  });
-} else {
-  RootPage = lazy(async () => {
-    return new Promise<any>(async (resolve) => {
-      try {
-        let configRes: any = await system.config();
-        resolve({
-          default: <InitPage configData={configRes.data} />,
-        });
-      } catch (e) {
-        console.error("系统初始化失败", e);
-      }
-    });
-  });
-}
+const BootstrapFailurePage = () => (
+  <main role="alert" style={{ padding: 24, textAlign: "center" }}>
+    <h1>服务暂时不可用</h1>
+    <p>系统正在恢复，请稍后重试。</p>
+    <button type="button" onClick={() => window.location.reload()}>
+      重试
+    </button>
+  </main>
+);
+
+const RootPage = lazy(async () => {
+  try {
+    const configRes: any = await system.config();
+    let loginData: any;
+    if (getToken()) {
+      const userRes: any = await user.detail();
+      loginData = userRes.data;
+    }
+    return {
+      default: () => <InitPage configData={configRes.data} loginData={loginData} />,
+    };
+  } catch (e) {
+    console.error("系统初始化失败", e);
+    return { default: BootstrapFailurePage };
+  }
+});
 
 const routes: RouteObject[] = [
   {
     path: "/",
-    element: RootPage,
+    element: <RootPage />,
     children: [
       {
         path: "/",
