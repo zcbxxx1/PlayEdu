@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Modal,
   Table,
@@ -106,6 +106,7 @@ const ResourceVideosPage = () => {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(10);
   const [total, setTotal] = useState(0);
+  const videoListRequestRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [category_ids, setCategoryIds] = useState<number[]>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -119,6 +120,12 @@ const ResourceVideosPage = () => {
   const [updateId, setUpdateId] = useState(0);
   const [playUrl, setPlayUrl] = useState("");
   const [title, setTitle] = useState("");
+  const videoListQueryRef = useRef({
+    page: 1,
+    size: 10,
+    title: "",
+    categoryIds: [] as number[],
+  });
   const [subtitlePreviewVisible, setSubtitlePreviewVisible] = useState(false);
   const [subtitlePreviewTitle, setSubtitlePreviewTitle] = useState("");
   const [subtitlePreviewContent, setSubtitlePreviewContent] = useState("");
@@ -130,6 +137,13 @@ const ResourceVideosPage = () => {
   const [subtitleTaskSize, setSubtitleTaskSize] = useState(10);
   const [subtitleTaskTotal, setSubtitleTaskTotal] = useState(0);
   const [subtitleTaskStatus, setSubtitleTaskStatus] = useState("");
+  const subtitleTaskRequestRef = useRef(0);
+  const subtitleTaskQueryRef = useRef({ page: 1, size: 10, status: "" });
+  subtitleTaskQueryRef.current = {
+    page: subtitleTaskPage,
+    size: subtitleTaskSize,
+    status: subtitleTaskStatus,
+  };
   const [subtitleTaskList, setSubtitleTaskList] = useState<SubtitleTaskModel[]>(
     []
   );
@@ -429,7 +443,6 @@ const ResourceVideosPage = () => {
           subtitle_status: "PENDING",
         },
       }));
-      pollSubtitleStatus(id);
     });
   };
 
@@ -454,7 +467,7 @@ const ResourceVideosPage = () => {
         return next;
       });
       clearSelection();
-      selectedIds.forEach((id: number) => pollSubtitleStatus(id));
+      setSubtitleTaskStatus("");
       setSubtitleTaskPage(1);
       setSubtitleTaskVisible(true);
     })
@@ -538,71 +551,93 @@ const ResourceVideosPage = () => {
   };
 
   const getSubtitleTaskList = (showLoading = true) => {
+    const { page: queryPage, size: querySize, status: queryStatus } =
+      subtitleTaskQueryRef.current;
+    const requestId = ++subtitleTaskRequestRef.current;
     if (showLoading) {
       setSubtitleTaskLoading(true);
     }
     return subtitleTask
-      .taskList(subtitleTaskPage, subtitleTaskSize, subtitleTaskStatus)
+      .taskList(queryPage, querySize, queryStatus)
       .then((res: any) => {
+        if (requestId !== subtitleTaskRequestRef.current) {
+          return res.data;
+        }
+        const total = Number(res.data.total || 0);
         setSubtitleTaskList(res.data.data || []);
-        setSubtitleTaskTotal(res.data.total || 0);
+        setSubtitleTaskTotal(total);
         setSubtitleTaskResources(res.data.resources || {});
         setSubtitleTaskResourceExtras(res.data.resource_extras || {});
         setSubtitleTaskAdminUsers(res.data.admin_users || {});
         setSubtitleTaskLoading(false);
+        const maxPage = Math.max(1, Math.ceil(total / querySize));
+        if (queryPage > maxPage) {
+          setSubtitleTaskPage(maxPage);
+        }
         return res.data;
       })
       .catch((e: any) => {
-        setSubtitleTaskLoading(false);
+        if (requestId === subtitleTaskRequestRef.current) {
+          setSubtitleTaskLoading(false);
+        }
         throw e;
       });
   };
 
   const handleSubtitleTaskCancel = (task: SubtitleTaskModel) => {
-    subtitleTask.cancelTask(task.id).then((res: any) => {
-      message.success(res.msg || "字幕任务已取消");
-      getSubtitleTaskList(false);
-      getVideoList(false);
-    });
+    subtitleTask
+      .cancelTask(task.id)
+      .then((res: any) => {
+        message.success(res.msg || "字幕任务已取消");
+        getSubtitleTaskList(false).catch(() => {});
+        getVideoList(false).catch(() => {});
+      })
+      .catch(() => {});
   };
 
   const handleSubtitleTaskMove = (
     task: SubtitleTaskModel,
     direction: "TOP" | "UP" | "DOWN"
   ) => {
-    subtitleTask.moveTask(task.id, direction).then((res: any) => {
-      message.success(res.msg || "字幕任务顺序已更新");
-      getSubtitleTaskList(false);
-    });
+    subtitleTask
+      .moveTask(task.id, direction)
+      .then((res: any) => {
+        message.success(res.msg || "字幕任务顺序已更新");
+        getSubtitleTaskList(false).catch(() => {});
+      })
+      .catch(() => {});
   };
 
   useEffect(() => {
     if (!subtitleTaskVisible) {
       return;
     }
-    getSubtitleTaskList();
+    getSubtitleTaskList().catch(() => {});
   }, [subtitleTaskVisible, subtitleTaskPage, subtitleTaskSize, subtitleTaskStatus]);
 
+  const hasActiveSubtitleTask = subtitleTaskList.some((item) =>
+    ["PENDING", "PROCESSING"].includes(item.status)
+  );
+
   useEffect(() => {
-    if (!subtitleTaskVisible) {
+    if (!subtitleTaskVisible || !hasActiveSubtitleTask) {
       return;
     }
 
-    const hasActiveTask = subtitleTaskList.some((item) =>
-      ["PENDING", "PROCESSING"].includes(item.status)
-    );
-    if (!hasActiveTask) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      getSubtitleTaskList(false);
+    const timer = window.setInterval(() => {
+      getSubtitleTaskList(false).catch(() => {});
     }, 3000);
 
     return () => {
-      window.clearTimeout(timer);
+      window.clearInterval(timer);
     };
-  }, [subtitleTaskVisible, subtitleTaskList]);
+  }, [
+    subtitleTaskVisible,
+    hasActiveSubtitleTask,
+    subtitleTaskPage,
+    subtitleTaskSize,
+    subtitleTaskStatus,
+  ]);
 
   const getSubtitleTaskProgress = (task: SubtitleTaskModel) => {
     if (task.status === "SUCCESS") {
@@ -822,13 +857,26 @@ const ResourceVideosPage = () => {
 
   // 获取视频列表
   const getVideoList = (showLoading = true) => {
+    const requestId = ++videoListRequestRef.current;
     if (showLoading) {
       setLoading(true);
     }
-    let categoryIds = category_ids.join(",");
+    const query = videoListQueryRef.current;
+    let categoryIds = query.categoryIds.join(",");
     return resource
-      .resourceList(page, size, "", "", title, "VIDEO", categoryIds)
+      .resourceList(
+        query.page,
+        query.size,
+        "",
+        "",
+        query.title,
+        "VIDEO",
+        categoryIds
+      )
       .then((res: any) => {
+        if (requestId !== videoListRequestRef.current) {
+          return res.data;
+        }
         setTotal(res.data.result.total);
         setVideoList(res.data.result.data);
         setVideoExtra(res.data.videos_extra);
@@ -838,30 +886,12 @@ const ResourceVideosPage = () => {
         return res.data;
       })
       .catch((err: any) => {
-        setLoading(false);
+        if (requestId === videoListRequestRef.current) {
+          setLoading(false);
+        }
         console.log("错误,", err);
         throw err;
       });
-  };
-
-  const pollSubtitleStatus = (id: number, attempts = 30) => {
-    setTimeout(() => {
-      getVideoList(false)
-        .then((data: any) => {
-          const extra = data?.videos_extra?.[id];
-          if (
-            ["PENDING", "PROCESSING"].includes(extra?.subtitle_status) &&
-            attempts > 1
-          ) {
-            pollSubtitleStatus(id, attempts - 1);
-          }
-        })
-        .catch(() => {
-          if (attempts > 1) {
-            pollSubtitleStatus(id, attempts - 1);
-          }
-        });
-    }, 2000);
   };
 
   // 重置列表
@@ -876,8 +906,31 @@ const ResourceVideosPage = () => {
 
   // 加载视频列表
   useEffect(() => {
-    getVideoList();
+    videoListQueryRef.current = {
+      page,
+      size,
+      title,
+      categoryIds: category_ids,
+    };
+    getVideoList().catch(() => {});
   }, [category_ids, refresh, page, size]);
+
+  const hasActiveSubtitle = videoList.some((item) => {
+    const status = videosExtra[Number(item.id)]?.subtitle_status;
+    return status === "PENDING" || status === "PROCESSING";
+  });
+
+  useEffect(() => {
+    if (!hasActiveSubtitle) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      getVideoList(false).catch(() => {});
+    }, 2000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [hasActiveSubtitle, category_ids, refresh, page, size]);
 
   const paginationProps = {
     current: page, //当前页码
@@ -952,6 +1005,7 @@ const ResourceVideosPage = () => {
                     regenerateSubtitleMulti();
                     return;
                   }
+                  setSubtitleTaskStatus("");
                   setSubtitleTaskPage(1);
                   setSubtitleTaskVisible(true);
                 }}
@@ -1086,7 +1140,13 @@ const ResourceVideosPage = () => {
                 { label: "已取消", value: "CANCELED" },
               ]}
             />
-            <Button onClick={() => getSubtitleTaskList()}>刷新</Button>
+            <Button
+              onClick={() => {
+                getSubtitleTaskList().catch(() => {});
+              }}
+            >
+              刷新
+            </Button>
           </div>
           <Table
             columns={subtitleTaskColumns}
