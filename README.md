@@ -34,6 +34,17 @@ cd playedu && docker-compose up -d
 - H5 端口 `http://localhost:9801`
 - API 端口 `http://localhost:9700`
 
+## 容器镜像（GHCR）
+
+仓库通过 GitHub Actions 自动构建并推送镜像：
+
+- 镜像地址：`ghcr.io/zcbxxx1/playedu`
+- 触发条件：`main` 分支推送、`v*` 或数字开头的 tag、手动 `workflow_dispatch`
+- 标签：`latest`（`main`）、分支名、tag 名、`sha-<commit>`；PR 仅构建不推送
+- 工作流文件：`.github/workflows/docker-image.yml`
+
+如果仓库是私有的，GHCR 包默认也是私有，需要在 GitHub Packages 设置中调整访问权限。
+
 ## 自动字幕
 
 当前仓库已支持通过 Docker Compose 同时启动 `MySQL + MinIO + ahmetoner/whisper-asr-webservice`。默认配置下：
