@@ -22,16 +22,23 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: playedu-local:2.0
+    image: playedu-local:2.3
     restart: unless-stopped
     environment:
-      - DB_HOST=mysql
-      - DB_PORT=3306
-      - DB_NAME=playedu
-      - DB_USER=root
-      - DB_PASS=${DB_PASS:-Db7Qm2Lp9Xs4Kv8Nc5Rh}
-      - SA_TOKEN_IS_CONCURRENT=false
-      - SA_TOKEN_JWT_SECRET_KEY=${PLAYEDU_JWT_KEY:-Jwt9Kx4Lm2Qp7Rs8Vn3T}
+      - DB_HOST=${PLAYEDU_DB_HOST:-mysql}
+      - DB_PORT=${PLAYEDU_DB_PORT:-3306}
+      - DB_NAME=${PLAYEDU_DB_NAME:-playedu}
+      - DB_USER=${PLAYEDU_DB_USER:-root}
+      - DB_PASS=${PLAYEDU_DB_PASS:-playeduxyz}
+      - DB_POOL_MIN_IDLE=${PLAYEDU_DB_POOL_MIN_IDLE:-1}
+      - DB_POOL_MAX_SIZE=${PLAYEDU_DB_POOL_MAX_SIZE:-10}
+      - DB_POOL_CONN_TIMEOUT=${PLAYEDU_DB_POOL_CONN_TIMEOUT:-30000}
+      - DB_POOL_IDLE_TIMEOUT=${PLAYEDU_DB_POOL_IDLE_TIMEOUT:-600000}
+      - DB_POOL_MAX_LIFETIME=${PLAYEDU_DB_POOL_MAX_LIFETIME:-1800000}
+      - SA_TOKEN_IS_CONCURRENT=${PLAYEDU_SA_TOKEN_IS_CONCURRENT:-false}
+      - SA_TOKEN_JWT_SECRET_KEY=${PLAYEDU_JWT_KEY:-playeduxyz}
+      - TZ=${PLAYEDU_TZ:-Asia/Shanghai}
+      - DEMO_MODE=${PLAYEDU_DEMO_MODE:-false}
       - PLAYEDU_SUBTITLE_ENABLED=${PLAYEDU_SUBTITLE_ENABLED:-true}
       - PLAYEDU_SUBTITLE_AUTO_GENERATE_ON_UPLOAD=${PLAYEDU_SUBTITLE_AUTO_GENERATE_ON_UPLOAD:-true}
       - PLAYEDU_SUBTITLE_PROVIDER=${PLAYEDU_SUBTITLE_PROVIDER:-whisper}
@@ -72,9 +79,9 @@ services:
     build: ./docker/mysql
     restart: unless-stopped
     environment:
-      - MYSQL_DATABASE=playedu
-      - MYSQL_ROOT_PASSWORD=${DB_PASS:-Db7Qm2Lp9Xs4Kv8Nc5Rh}
-      - TZ=UTC
+      - MYSQL_DATABASE=${PLAYEDU_DB_NAME:-playedu}
+      - MYSQL_ROOT_PASSWORD=${PLAYEDU_DB_PASS:-playeduxyz}
+      - TZ=${PLAYEDU_TZ:-Asia/Shanghai}
     volumes:
       - mysql-data:/var/lib/mysql
     ports:
@@ -94,7 +101,7 @@ services:
     restart: unless-stopped
     environment:
       - MINIO_ROOT_USER=${MINIO_ROOT_USERNAME:-zcb}
-      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-Mi6Tp3Vz8Qw2Nk9Ls4Xd}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-zcbpassword}
       - MINIO_DEFAULT_BUCKETS=${MINIO_DEFAULT_BUCKETS:-playedu}
     volumes:
       - minio-data:/bitnami/minio/data

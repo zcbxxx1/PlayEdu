@@ -15,21 +15,45 @@
  */
 package xyz.playedu.common.util;
 
-import cn.hutool.http.HttpUtil;
-import cn.hutool.json.JSONObject;
-import cn.hutool.json.JSONUtil;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
-import java.util.HashMap;
 import lombok.extern.slf4j.Slf4j;
+import org.lionsoul.ip2region.xdb.Searcher;
 
 @Slf4j
 public class IpUtil {
 
-    private static final String UNKNOWN = "未知";
+    private static final String XDB_CLASSPATH = "ip2region/ip2region.xdb";
+    private static volatile Searcher ipSearcher;
 
-    private static final int IP_LOOKUP_TIMEOUT_MS = 1500;
+    private static Searcher getSearcher() {
+        if (ipSearcher == null) {
+            synchronized (IpUtil.class) {
+                if (ipSearcher == null) {
+                    try (InputStream in =
+                            IpUtil.class.getClassLoader().getResourceAsStream(XDB_CLASSPATH)) {
+                        if (in == null) {
+                            log.error("ip2region xdb 资源未找到: {}", XDB_CLASSPATH);
+                            return null;
+                        }
+                        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                        byte[] chunk = new byte[8192];
+                        int n;
+                        while ((n = in.read(chunk)) != -1) {
+                            buf.write(chunk, 0, n);
+                        }
+                        ipSearcher = Searcher.newWithBuffer(buf.toByteArray());
+                    } catch (Exception e) {
+                        log.error("初始化 ip2region 失败 msg={}", e.getMessage());
+                    }
+                }
+            }
+        }
+        return ipSearcher;
+    }
 
     /**
      * 获取客户端IP
@@ -64,6 +88,47 @@ public class IpUtil {
     }
 
     /**
+     * 获取可信的客户端IP,用于限流等安全场景
+     *
+     * <p>getIpAddress 直接信任客户端可伪造的请求头,不能用于安全判断。
+     *
+     * <p>这里以TCP连接的remoteAddr为起点,仅当其为内网/回环地址(受信代理)时才从X-Forwarded-For最右侧逐级回溯,
+     * 遇到第一个非受信地址即为客户端IP,客户端在X-Forwarded-For左侧伪造的值不会被采用。
+     *
+     * @return IP地址
+     */
+    public static String getClientIp() {
+        HttpServletRequest request = RequestUtil.handler();
+        if (request == null) {
+            return "unknown";
+        }
+        String ip = request.getRemoteAddr();
+        String xff = request.getHeader("X-Forwarded-For");
+        if (StringUtil.isNotBlank(xff)) {
+            String[] hops = xff.split(",");
+            for (int i = hops.length - 1; i >= 0 && isTrustedProxy(ip); i--) {
+                String hop = hops[i].trim();
+                if (isUnknown(hop)) {
+                    break;
+                }
+                ip = hop;
+            }
+        }
+        return "0:0:0:0:0:0:0:1".equals(ip) ? "127.0.0.1" : ip;
+    }
+
+    private static boolean isTrustedProxy(String ip) {
+        if (ip == null) {
+            return false;
+        }
+        if ("0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) {
+            return true;
+        }
+        byte[] address = textToNumericFormatV4(ip);
+        return address != null && (address[0] == 0x7F || internalIp(address));
+    }
+
+    /**
      * 根据IP获取所在地址
      *
      * @param ip Ip地址
@@ -71,48 +136,52 @@ public class IpUtil {
      * @author fzr
      */
     public static String getRealAddressByIP(String ip) {
-        String IP_URL = "https://whois.pconline.com.cn/ipJson.jsp";
+        String UNKNOWN = "未知";
+
+        if (StringUtil.isEmpty(ip)) {
+            return UNKNOWN;
+        }
 
         if (IpUtil.internalIp(ip)) {
             return "内网";
         }
 
+        Searcher searcher = getSearcher();
+        if (searcher == null) {
+            return UNKNOWN;
+        }
+
         try {
-            String rspStr =
-                    HttpUtil.get(
-                            IP_URL,
-                            new HashMap<>() {
-                                {
-                                    put("ip", ip);
-                                    put("json", true);
-                                }
-                            },
-                            IP_LOOKUP_TIMEOUT_MS);
-            if (StringUtil.isEmpty(rspStr)) {
-                log.warn("IP归属地查询返回空结果 {}", ip);
+            // xdb 返回格式：国家|省份|城市|ISP|国家代码，例如 "中国|浙江省|杭州市|电信|CN"
+            String region = searcher.search(ip);
+            if (StringUtil.isEmpty(region)) {
                 return UNKNOWN;
             }
-            String normalized = rspStr.trim();
-            if (!normalized.startsWith("{")) {
-                log.warn("IP归属地查询返回非JSON内容 {} body={}", ip, abbreviate(normalized));
-                return UNKNOWN;
+            String[] parts = region.split("\\|", -1);
+            String country = parts.length > 0 ? cleanField(parts[0]) : "";
+            String pro = parts.length > 1 ? cleanField(parts[1]) : "";
+            String city = parts.length > 2 ? cleanField(parts[2]) : "";
+            if (!StringUtil.isEmpty(pro) && !StringUtil.isEmpty(city)) {
+                return String.format("%s-%s", pro, city);
             }
-            JSONObject json = JSONUtil.parseObj(rspStr);
-            return String.format("%s-%s", json.getStr("pro"), json.getStr("city"));
+            if (!StringUtil.isEmpty(pro)) {
+                return pro;
+            }
+            if (!StringUtil.isEmpty(country)) {
+                return country;
+            }
+            return UNKNOWN;
         } catch (Exception e) {
-            log.warn("IP归属地查询失败 {} msg {}", ip, e.getMessage());
+            log.warn("获取地理位置异常 ip={} msg={}", ip, e.getMessage());
         }
         return UNKNOWN;
     }
 
-    private static String abbreviate(String value) {
-        if (value == null) {
+    private static String cleanField(String s) {
+        if (s == null || "0".equals(s)) {
             return "";
         }
-        if (value.length() <= 120) {
-            return value;
-        }
-        return value.substring(0, 120) + "...";
+        return s.trim();
     }
 
     /**

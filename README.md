@@ -1,3 +1,5 @@
+<p align="center"><a href="https://www.sslbear.com?from=playedu">SSLBear - 云服务域名证书守护者|7x24小时监护让域名证书永不过期</a></p>
+
 <p align="center">
 <img src="https://meedu.cloud.oss.meedu.vip/playedu/%E5%A4%B4%E5%9B%BE.jpg"/>
 </p>
@@ -47,7 +49,7 @@ cd playedu && docker-compose up -d
 
 可通过 `.env` 调整以下参数：
 
-- `DB_PASS=Db7Qm2Lp9Xs4Kv8Nc5Rh`
+- `PLAYEDU_DB_PASS=Db7Qm2Lp9Xs4Kv8Nc5Rh`
 - `MINIO_ROOT_USERNAME=zcb`
 - `MINIO_ROOT_PASSWORD=Mi6Tp3Vz8Qw2Nk9Ls4Xd`
 - `MINIO_PORT=9002`
@@ -81,7 +83,7 @@ cd playedu && docker-compose up -d
 
 ## 🔰️ 软件安全
 
-安全问题应该通过邮件私下报告给 tengyongzhi@meedu.vip。 您将在 24 小时内收到回复，如果因为某些原因您没有收到回复，请通过回复原始邮件的方式跟进，以确保我们收到了您的原始邮件。
+安全问题应该通过邮件私下报告给 tengyongzhi@playeduos.com。 您将在 24 小时内收到回复，如果因为某些原因您没有收到回复，请通过回复原始邮件的方式跟进，以确保我们收到了您的原始邮件。
 
 ## 👁 界面预览
 
